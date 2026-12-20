@@ -1,0 +1,32 @@
+package com.springauthstudy.global.exception;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 에러 코드 목록. 클라이언트는 문장(message)이 아니라 이 코드(name)를 보고 분기한다.
+ * 문구는 바뀔 수 있지만 코드는 계약이기 때문이다.
+ * 단계가 진행되면서 DUPLICATE_EMAIL, INVALID_CREDENTIALS 같은 업무 코드가 여기에 추가된다.
+ */
+public enum ErrorCode {
+
+    INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
+
+    private final HttpStatus status;
+    private final String message;
+
+    ErrorCode(HttpStatus status, String message) {
+        this.status = status;
+        this.message = message;
+    }
+
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}

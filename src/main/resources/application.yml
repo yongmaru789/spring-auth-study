@@ -1,0 +1,13 @@
+# 모든 환경에 공통인 설정. 비밀값은 여기에 쓰지 않는다.
+# 로컬 전용 값(DB 접속 정보 등)은 application-local.yml 에 둔다 (Git 제외).
+spring:
+  application:
+    name: spring-auth-study
+
+  jpa:
+    hibernate:
+      # 테이블 자동 생성/변경을 끈다. 스키마 관리 방식은 단계 2에서 정한다.
+      ddl-auto: none
+    # 뷰 렌더링이 끝날 때까지 DB 커넥션을 붙잡아 두는 기본 동작을 끈다.
+    # REST API 에는 필요 없고, 켜 두면 커넥션이 불필요하게 오래 점유된다.
+    open-in-view: false

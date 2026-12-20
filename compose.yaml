@@ -1,0 +1,23 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: spring-auth-study-mysql
+    ports:
+      # 호스트 3307 -> 컨테이너 3306. PC 에 이미 MySQL 이 3306 을 쓰고 있어도 겹치지 않게 한다.
+      - "3307:3306"
+    environment:
+      # 값은 같은 폴더의 .env 에서 읽는다 (.env.example 을 복사해서 만든다)
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: auth_study
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  mysql-data:

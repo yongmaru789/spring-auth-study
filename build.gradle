@@ -1,0 +1,46 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.0.11'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.springauthstudy'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// bootRun 으로 실행할 때만 local 프로필(application-local.yml)을 켠다.
+// 테스트나 배포 jar 실행에는 영향을 주지 않는다.
+tasks.named('bootRun') {
+    systemProperty 'spring.profiles.active', 'local'
+}
+
+// 로컬 비밀값 파일이 jar 에 실려 배포되지 않게 막는다.
+// .gitignore 는 커밋만 막을 뿐 빌드 산출물까지 막아 주지는 않는다.
+tasks.named('bootJar') {
+    exclude '**/application-local.yml'
+}
