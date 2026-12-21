@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 웹 계층만 띄우는 테스트(DB 불필요). 테스트 전용 컨트롤러가 일부러 예외를 던지게 해서
  * 예외 처리기가 상태 코드와 JSON 형식을 올바르게 내려주는지 확인한다.
  */
-@WebMvcTest
+// controllers 를 지정하지 않으면 실제 컨트롤러(MemberController 등)까지 전부 올라와 서비스 빈을 요구한다.
+@WebMvcTest(controllers = GlobalExceptionHandlerTest.ThrowingController.class)
 @Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.ThrowingController.class})
 class GlobalExceptionHandlerTest {
 
