@@ -2,10 +2,15 @@ package com.springauthstudy.auth;
 
 import com.springauthstudy.member.Member;
 
-/** 로그인 결과. 토큰 발급은 단계 4에서 여기에 추가된다. */
-public record LoginResponse(Long id, String email, String nickname) {
+/**
+ * 로그인 결과.
+ *
+ * @param accessToken Authorization: Bearer 뒤에 붙여 보낼 JWT
+ * @param expiresIn   accessToken 의 남은 유효 시간(초)
+ */
+public record LoginResponse(Long id, String email, String nickname, String accessToken, long expiresIn) {
 
-    public static LoginResponse from(Member member) {
-        return new LoginResponse(member.getId(), member.getEmail(), member.getNickname());
+    public static LoginResponse of(Member member, String accessToken, long expiresIn) {
+        return new LoginResponse(member.getId(), member.getEmail(), member.getNickname(), accessToken, expiresIn);
     }
 }

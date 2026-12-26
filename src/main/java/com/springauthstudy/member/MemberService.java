@@ -39,4 +39,10 @@ public class MemberService {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
     }
+
+    @Transactional(readOnly = true)
+    public Member getMember(Long id) {
+        // 토큰은 유효한데 회원이 사라진 경우(탈퇴 등). 토큰을 더는 믿을 수 없으니 인증 실패로 본다.
+        return memberRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
 }
