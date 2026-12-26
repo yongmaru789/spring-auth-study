@@ -21,3 +21,7 @@ spring:
 # JWT. 서명 키(jwt.secret)는 비밀값이라 application-local.yml 에만 둔다.
 jwt:
   access-token-expiration: 30m
+
+# Refresh Token(무작위 문자열)은 Redis 에 저장한다. 접속 주소는 기본값(localhost:6379)을 쓴다.
+refresh-token:
+  expiration: 14d

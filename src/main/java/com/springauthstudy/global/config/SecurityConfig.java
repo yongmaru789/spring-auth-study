@@ -2,6 +2,7 @@ package com.springauthstudy.global.config;
 
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.global.response.ErrorResponse;
+import com.springauthstudy.auth.RefreshTokenProperties;
 import com.springauthstudy.global.security.JwtAuthenticationFilter;
 import com.springauthstudy.global.security.JwtProperties;
 import com.springauthstudy.global.security.JwtProvider;
@@ -20,7 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, RefreshTokenProperties.class})
 public class SecurityConfig {
 
     @Bean
@@ -33,7 +34,8 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/members", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/members", "/api/auth/login",
+                                "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((request, response, ex) -> {

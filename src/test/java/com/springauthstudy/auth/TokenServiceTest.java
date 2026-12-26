@@ -1,0 +1,116 @@
+package com.springauthstudy.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.springauthstudy.global.exception.BusinessException;
+import com.springauthstudy.global.exception.ErrorCode;
+import com.springauthstudy.global.security.JwtProperties;
+import com.springauthstudy.global.security.JwtProvider;
+import com.springauthstudy.member.MemberRepository;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class TokenServiceTest {
+
+    static final String SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LWZvci11bml0LXRlc3Rz";
+
+    /** Redis 대신 쓰는 메모리 저장소. consume 이 "꺼내면서 지움"이라는 계약만 지킨다. */
+    static class InMemoryStore implements RefreshTokenStore {
+        final Map<String, Long> data = new HashMap<>();
+
+        @Override
+        public void save(String tokenHash, Long memberId, Duration ttl) {
+            data.put(tokenHash, memberId);
+        }
+
+        @Override
+        public Optional<Long> consume(String tokenHash) {
+            return Optional.ofNullable(data.remove(tokenHash));
+        }
+    }
+
+    InMemoryStore store;
+    MemberRepository memberRepository;
+    JwtProvider jwtProvider;
+    TokenService service;
+
+    @BeforeEach
+    void setUp() {
+        store = new InMemoryStore();
+        memberRepository = mock(MemberRepository.class);
+        jwtProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofMinutes(30)));
+        service = new TokenService(jwtProvider, store, new RefreshTokenProperties(Duration.ofDays(14)), memberRepository);
+        when(memberRepository.existsById(1L)).thenReturn(true);
+    }
+
+    @Test
+    void 발급하면_액세스_토큰은_회원을_가리키고_리프레시_토큰은_해시로_저장된다() {
+        TokenPair pair = service.issue(1L);
+
+        assertThat(jwtProvider.getMemberId(pair.accessToken())).isEqualTo(1L);
+        // 저장소에는 원문이 아니라 해시가 들어 있어야 한다.
+        assertThat(store.data).doesNotContainKey(pair.refreshToken());
+        assertThat(store.data).containsEntry(TokenService.hash(pair.refreshToken()), 1L);
+    }
+
+    @Test
+    void 발급할_때마다_다른_리프레시_토큰이_나온다() {
+        assertThat(service.issue(1L).refreshToken()).isNotEqualTo(service.issue(1L).refreshToken());
+    }
+
+    @Test
+    void 갱신하면_새_토큰이_나오고_옛_리프레시_토큰은_못_쓴다() {
+        TokenPair first = service.issue(1L);
+
+        TokenPair second = service.refresh(first.refreshToken());
+
+        assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
+        assertThatThrownBy(() -> service.refresh(first.refreshToken()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+        // 새 토큰은 계속 쓸 수 있다.
+        assertThat(service.refresh(second.refreshToken()).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void 모르는_리프레시_토큰은_거부한다() {
+        assertThatThrownBy(() -> service.refresh("never-issued"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+    }
+
+    @Test
+    void 회원이_사라졌으면_갱신을_거부한다() {
+        TokenPair pair = service.issue(1L);
+        when(memberRepository.existsById(1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.refresh(pair.refreshToken()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+    }
+
+    @Test
+    void 로그아웃하면_그_리프레시_토큰으로_갱신할_수_없다() {
+        TokenPair pair = service.issue(1L);
+
+        service.logout(pair.refreshToken());
+
+        assertThatThrownBy(() -> service.refresh(pair.refreshToken()))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void 없는_토큰으로_로그아웃해도_에러가_나지_않는다() {
+        service.logout("never-issued");
+    }
+}

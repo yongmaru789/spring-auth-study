@@ -2,6 +2,7 @@ package com.springauthstudy.auth;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,7 +12,6 @@ import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.member.Member;
 import org.junit.jupiter.api.Test;
-import com.springauthstudy.global.security.JwtProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -31,7 +31,7 @@ class AuthControllerTest {
     AuthService authService;
 
     @MockitoBean
-    JwtProvider jwtProvider;
+    TokenService tokenService;
 
     private String body(String email, String password) {
         return "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password);
@@ -44,15 +44,15 @@ class AuthControllerTest {
         when(member.getEmail()).thenReturn("user@example.com");
         when(member.getNickname()).thenReturn("철수");
         when(authService.login(any(), any())).thenReturn(member);
-        when(jwtProvider.createAccessToken(1L)).thenReturn("token-value");
-        when(jwtProvider.getExpiresInSeconds()).thenReturn(1800L);
+        when(tokenService.issue(1L)).thenReturn(new TokenPair("access-value", "refresh-value", 1800L));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("user@example.com", "password123!")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("user@example.com"))
-                .andExpect(jsonPath("$.accessToken").value("token-value"))
+                .andExpect(jsonPath("$.accessToken").value("access-value"))
+                .andExpect(jsonPath("$.refreshToken").value("refresh-value"))
                 .andExpect(jsonPath("$.expiresIn").value(1800))
                 .andExpect(jsonPath("$.password").doesNotExist());
     }
@@ -76,5 +76,45 @@ class AuthControllerTest {
                         .content(body("user@example.com", "")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("password"));
+    }
+
+    @Test
+    void 리프레시_토큰으로_새_토큰을_받는다() throws Exception {
+        when(tokenService.refresh("old")).thenReturn(new TokenPair("new-access", "new-refresh", 1800L));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"old\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("new-access"))
+                .andExpect(jsonPath("$.refreshToken").value("new-refresh"));
+    }
+
+    @Test
+    void 리프레시_토큰이_유효하지_않으면_401() throws Exception {
+        when(tokenService.refresh(any())).thenThrow(new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"bad\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+    }
+
+    @Test
+    void 리프레시_토큰이_비어_있으면_400() throws Exception {
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 로그아웃하면_204() throws Exception {
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"any\"}"))
+                .andExpect(status().isNoContent());
+        verify(tokenService).logout("any");
     }
 }
