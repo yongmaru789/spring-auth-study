@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.member.Member;
+import com.springauthstudy.member.Role;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,8 +44,9 @@ class AuthControllerTest {
         when(member.getId()).thenReturn(1L);
         when(member.getEmail()).thenReturn("user@example.com");
         when(member.getNickname()).thenReturn("철수");
+        when(member.getRole()).thenReturn(Role.USER);
         when(authService.login(any(), any())).thenReturn(member);
-        when(tokenService.issue(1L)).thenReturn(new TokenPair("access-value", "refresh-value", 1800L));
+        when(tokenService.issue(1L, Role.USER)).thenReturn(new TokenPair("access-value", "refresh-value", 1800L));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

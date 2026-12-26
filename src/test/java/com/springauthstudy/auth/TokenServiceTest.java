@@ -9,7 +9,9 @@ import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.global.security.JwtProperties;
 import com.springauthstudy.global.security.JwtProvider;
+import com.springauthstudy.member.Member;
 import com.springauthstudy.member.MemberRepository;
+import com.springauthstudy.member.Role;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,6 +40,7 @@ class TokenServiceTest {
 
     InMemoryStore store;
     MemberRepository memberRepository;
+    Member member;
     JwtProvider jwtProvider;
     TokenService service;
 
@@ -47,14 +50,17 @@ class TokenServiceTest {
         memberRepository = mock(MemberRepository.class);
         jwtProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofMinutes(30)));
         service = new TokenService(jwtProvider, store, new RefreshTokenProperties(Duration.ofDays(14)), memberRepository);
-        when(memberRepository.existsById(1L)).thenReturn(true);
+        member = mock(Member.class);
+        when(member.getId()).thenReturn(1L);
+        when(member.getRole()).thenReturn(Role.USER);
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
     }
 
     @Test
     void 발급하면_액세스_토큰은_회원을_가리키고_리프레시_토큰은_해시로_저장된다() {
-        TokenPair pair = service.issue(1L);
+        TokenPair pair = service.issue(1L, Role.USER);
 
-        assertThat(jwtProvider.getMemberId(pair.accessToken())).isEqualTo(1L);
+        assertThat(jwtProvider.parse(pair.accessToken()).memberId()).isEqualTo(1L);
         // 저장소에는 원문이 아니라 해시가 들어 있어야 한다.
         assertThat(store.data).doesNotContainKey(pair.refreshToken());
         assertThat(store.data).containsEntry(TokenService.hash(pair.refreshToken()), 1L);
@@ -62,12 +68,12 @@ class TokenServiceTest {
 
     @Test
     void 발급할_때마다_다른_리프레시_토큰이_나온다() {
-        assertThat(service.issue(1L).refreshToken()).isNotEqualTo(service.issue(1L).refreshToken());
+        assertThat(service.issue(1L, Role.USER).refreshToken()).isNotEqualTo(service.issue(1L, Role.USER).refreshToken());
     }
 
     @Test
     void 갱신하면_새_토큰이_나오고_옛_리프레시_토큰은_못_쓴다() {
-        TokenPair first = service.issue(1L);
+        TokenPair first = service.issue(1L, Role.USER);
 
         TokenPair second = service.refresh(first.refreshToken());
 
@@ -90,8 +96,8 @@ class TokenServiceTest {
 
     @Test
     void 회원이_사라졌으면_갱신을_거부한다() {
-        TokenPair pair = service.issue(1L);
-        when(memberRepository.existsById(1L)).thenReturn(false);
+        TokenPair pair = service.issue(1L, Role.USER);
+        when(memberRepository.findById(1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.refresh(pair.refreshToken()))
                 .isInstanceOf(BusinessException.class)
@@ -101,7 +107,7 @@ class TokenServiceTest {
 
     @Test
     void 로그아웃하면_그_리프레시_토큰으로_갱신할_수_없다() {
-        TokenPair pair = service.issue(1L);
+        TokenPair pair = service.issue(1L, Role.USER);
 
         service.logout(pair.refreshToken());
 
@@ -112,5 +118,17 @@ class TokenServiceTest {
     @Test
     void 없는_토큰으로_로그아웃해도_에러가_나지_않는다() {
         service.logout("never-issued");
+    }
+
+    @Test
+    void 갱신하면_권한을_DB의_최신_값으로_다시_읽는다() {
+        TokenPair first = service.issue(1L, Role.USER);
+        // 그사이 이 회원이 관리자로 승격됐다고 가정한다.
+        when(member.getRole()).thenReturn(Role.ADMIN);
+
+        TokenPair refreshed = service.refresh(first.refreshToken());
+
+        assertThat(jwtProvider.parse(first.accessToken()).role()).isEqualTo(Role.USER);
+        assertThat(jwtProvider.parse(refreshed.accessToken()).role()).isEqualTo(Role.ADMIN);
     }
 }

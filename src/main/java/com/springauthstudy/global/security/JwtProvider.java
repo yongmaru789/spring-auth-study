@@ -2,6 +2,8 @@ package com.springauthstudy.global.security;
 
 import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
+import com.springauthstudy.member.Role;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -31,28 +33,35 @@ public class JwtProvider {
         this.expirationMillis = properties.accessTokenExpiration().toMillis();
     }
 
-    public String createAccessToken(Long memberId) {
+    public String createAccessToken(Long memberId, Role role) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(memberId))
+                // 권한을 토큰에 넣어 두면 요청마다 DB 를 조회하지 않아도 된다.
+                // 대신 권한이 바뀌어도 이 토큰이 만료(또는 갱신)될 때까지는 옛 권한이 쓰인다.
+                .claim("role", role.name())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMillis))
                 .signWith(key)
                 .compact();
     }
 
-    /** 서명과 만료를 검증하고 회원 id 를 돌려준다. 실패하면 BusinessException. */
-    public Long getMemberId(String token) {
+    /** 서명과 만료를 검증하고 회원 id 와 권한을 돌려준다. 실패하면 BusinessException. */
+    public AccessTokenClaims parse(String token) {
         try {
-            String subject = Jwts.parser().verifyWith(key).build()
+            Claims claims = Jwts.parser().verifyWith(key).build()
                     .parseSignedClaims(token)
-                    .getPayload()
-                    .getSubject();
-            return Long.valueOf(subject);
+                    .getPayload();
+            String role = claims.get("role", String.class);
+            if (role == null) {
+                // valueOf(null)은 NPE 라서 500 이 된다. 권한 없는 토큰은 위조/구형 토큰으로 보고 거부한다.
+                throw new BusinessException(ErrorCode.INVALID_TOKEN);
+            }
+            return new AccessTokenClaims(Long.valueOf(claims.getSubject()), Role.valueOf(role));
         } catch (ExpiredJwtException e) {
             throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
         } catch (JwtException | IllegalArgumentException e) {
-            // 서명 불일치, 형식 오류, subject 가 숫자가 아님 등
+            // 서명 불일치, 형식 오류, subject 가 숫자가 아님, role 이 없거나 모르는 값 등
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
     }

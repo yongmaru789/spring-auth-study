@@ -24,7 +24,7 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         Member member = authService.login(request.email(), request.password());
-        return LoginResponse.of(member, tokenService.issue(member.getId()));
+        return LoginResponse.of(member, tokenService.issue(member.getId(), member.getRole()));
     }
 
     /** Access Token 이 만료됐을 때 Refresh Token 으로 새 한 쌍을 받는다. */

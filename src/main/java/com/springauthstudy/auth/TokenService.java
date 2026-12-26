@@ -3,7 +3,9 @@ package com.springauthstudy.auth;
 import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.global.security.JwtProvider;
+import com.springauthstudy.member.Member;
 import com.springauthstudy.member.MemberRepository;
+import com.springauthstudy.member.Role;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -31,10 +33,10 @@ public class TokenService {
         this.memberRepository = memberRepository;
     }
 
-    public TokenPair issue(Long memberId) {
+    public TokenPair issue(Long memberId, Role role) {
         String refreshToken = newRefreshToken();
         store.save(hash(refreshToken), memberId, properties.expiration());
-        return new TokenPair(jwtProvider.createAccessToken(memberId), refreshToken, jwtProvider.getExpiresInSeconds());
+        return new TokenPair(jwtProvider.createAccessToken(memberId, role), refreshToken, jwtProvider.getExpiresInSeconds());
     }
 
     /**
@@ -45,10 +47,10 @@ public class TokenService {
         Long memberId = store.consume(hash(refreshToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
         // 토큰은 살아 있어도 그사이 회원이 사라졌다면 새 토큰을 내주지 않는다.
-        if (!memberRepository.existsById(memberId)) {
-            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
-        }
-        return issue(memberId);
+        // 권한도 여기서 DB 의 최신 값으로 다시 읽는다. 권한 변경이 갱신 시점에 반영된다.
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+        return issue(member.getId(), member.getRole());
     }
 
     /** 로그아웃. 없거나 이미 만료된 토큰이어도 에러 없이 끝낸다(결과는 어차피 "로그아웃된 상태"). */

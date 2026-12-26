@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -35,9 +36,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             try {
-                Long memberId = jwtProvider.getMemberId(header.substring(BEARER_PREFIX.length()));
-                // 권한(Role)은 단계 6에서 채운다. 지금은 비어 있는 목록.
-                var authentication = new UsernamePasswordAuthenticationToken(memberId, null, List.of());
+                AccessTokenClaims claims = jwtProvider.parse(header.substring(BEARER_PREFIX.length()));
+                // Spring Security 는 hasRole("ADMIN") 을 "ROLE_ADMIN" 권한이 있는지로 검사한다.
+                var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + claims.role().name()));
+                var authentication = new UsernamePasswordAuthenticationToken(claims.memberId(), null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (BusinessException e) {
                 request.setAttribute(AUTH_ERROR_ATTRIBUTE, e.getErrorCode());

@@ -2,6 +2,8 @@ package com.springauthstudy.member;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -27,6 +29,11 @@ public class Member {
     @Column(nullable = false, length = 20)
     private String nickname;
 
+    /** 순서(ORDINAL)가 아니라 이름으로 저장한다. enum 중간에 값을 끼워 넣어도 기존 데이터가 어긋나지 않는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -39,6 +46,8 @@ public class Member {
         this.email = email;
         this.password = password;
         this.nickname = nickname;
+        // 가입 시 권한은 항상 USER. 요청 값으로 정하지 않는다.
+        this.role = Role.USER;
     }
 
     public static Member create(String email, String encodedPassword, String nickname) {
@@ -59,6 +68,10 @@ public class Member {
 
     public String getNickname() {
         return nickname;
+    }
+
+    public Role getRole() {
+        return role;
     }
 
     public LocalDateTime getCreatedAt() {
