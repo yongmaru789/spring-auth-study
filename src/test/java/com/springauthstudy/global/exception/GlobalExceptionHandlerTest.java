@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -23,7 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
  * 예외 처리기가 상태 코드와 JSON 형식을 올바르게 내려주는지 확인한다.
  */
 // controllers 를 지정하지 않으면 실제 컨트롤러(MemberController 등)까지 전부 올라와 서비스 빈을 요구한다.
+// 이 테스트는 컨트롤러·검증·예외 처리만 본다. 인증 필터는 끄고, 보안 동작은 SecurityTest 에서 따로 검증한다.
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.ThrowingController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.ThrowingController.class})
 class GlobalExceptionHandlerTest {
 

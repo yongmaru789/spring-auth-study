@@ -5,3 +5,8 @@ spring:
     url: jdbc:mysql://localhost:3307/auth_study
     username: auth
     password: change-me
+
+# JWT 서명 키. Base64 로 32바이트 이상이어야 한다. 예: openssl rand -base64 48
+# 이 값이 새면 누구나 토큰을 위조할 수 있으니 절대 커밋하지 않는다.
+jwt:
+  secret: change-me-to-base64-random-48-bytes
