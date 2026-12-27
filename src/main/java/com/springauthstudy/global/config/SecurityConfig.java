@@ -37,6 +37,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/members", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
+                        // 카카오 로그인의 시작과 복귀는 브라우저 이동(GET)이라 토큰이 없다.
+                        .requestMatchers(HttpMethod.GET, "/api/auth/kakao/login", "/api/auth/kakao/callback").permitAll()
                         // 관리자 전용. 일반 회원 토큰이면 필터를 통과해도 여기서 403 이 된다.
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
