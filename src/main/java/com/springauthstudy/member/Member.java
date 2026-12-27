@@ -19,11 +19,12 @@ public class Member {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 255, unique = true)
+    /** 소셜 로그인 회원은 null. */
+    @Column(length = 255, unique = true)
     private String email;
 
     /** 원문이 아니라 BCrypt 해시만 저장한다. */
-    @Column(nullable = false, length = 100)
+    @Column(length = 100)
     private String password;
 
     @Column(nullable = false, length = 20)
@@ -34,6 +35,14 @@ public class Member {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AuthProvider provider;
+
+    /** 제공자가 준 회원 번호. LOCAL 회원은 null. */
+    @Column(length = 64)
+    private String providerId;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -42,7 +51,9 @@ public class Member {
     protected Member() {
     }
 
-    private Member(String email, String password, String nickname) {
+    private Member(AuthProvider provider, String providerId, String email, String password, String nickname) {
+        this.provider = provider;
+        this.providerId = providerId;
         this.email = email;
         this.password = password;
         this.nickname = nickname;
@@ -51,7 +62,12 @@ public class Member {
     }
 
     public static Member create(String email, String encodedPassword, String nickname) {
-        return new Member(email, encodedPassword, nickname);
+        return new Member(AuthProvider.LOCAL, null, email, encodedPassword, nickname);
+    }
+
+    /** 카카오 회원. 이메일이 같아도 기존 회원과 합치지 않으므로 이메일을 저장하지 않는다. */
+    public static Member createKakao(String providerId, String nickname) {
+        return new Member(AuthProvider.KAKAO, providerId, null, null, nickname);
     }
 
     public Long getId() {
@@ -72,6 +88,14 @@ public class Member {
 
     public Role getRole() {
         return role;
+    }
+
+    public AuthProvider getProvider() {
+        return provider;
+    }
+
+    public String getProviderId() {
+        return providerId;
     }
 
     public LocalDateTime getCreatedAt() {
