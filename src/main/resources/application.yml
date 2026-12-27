@@ -22,6 +22,11 @@ spring:
 jwt:
   access-token-expiration: 30m
 
+# 카카오 로그인. client-id, client-secret 은 application-local.yml 에만 둔다.
+# redirect-uri 는 카카오 콘솔에 등록한 값과 글자까지 같아야 한다.
+kakao:
+  redirect-uri: http://localhost:8080/api/auth/kakao/callback
+
 # Refresh Token(무작위 문자열)은 Redis 에 저장한다. 접속 주소는 기본값(localhost:6379)을 쓴다.
 refresh-token:
   expiration: 14d

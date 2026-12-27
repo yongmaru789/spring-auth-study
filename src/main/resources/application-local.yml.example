@@ -10,3 +10,8 @@ spring:
 # 이 값이 새면 누구나 토큰을 위조할 수 있으니 절대 커밋하지 않는다.
 jwt:
   secret: change-me-to-base64-random-48-bytes
+
+# 카카오 로그인 (앱 > 플랫폼 키 > REST API 키). 클라이언트 시크릿을 끈 경우 client-secret 은 지운다.
+kakao:
+  client-id: change-me-kakao-rest-api-key
+  client-secret: change-me-kakao-client-secret
