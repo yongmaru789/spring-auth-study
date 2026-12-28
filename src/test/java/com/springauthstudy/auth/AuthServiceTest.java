@@ -58,6 +58,15 @@ class AuthServiceTest {
     }
 
     @Test
+    void DB가_비슷한_이메일의_회원을_돌려줘도_거부한다() {
+        // MySQL 의 악센트 무시 조회를 흉내 낸다.
+        when(memberRepository.findByEmail("us\u00e9r@example.com")).thenReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> authService.login("us\u00e9r@example.com", "password123!"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void 없는_이메일이어도_BCrypt_비교를_수행해_응답_시간을_맞춘다() {
         when(memberRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 

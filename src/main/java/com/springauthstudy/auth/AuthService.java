@@ -27,7 +27,12 @@ public class AuthService {
 
     // 트랜잭션을 걸지 않는다. BCrypt 비교(약 0.1초) 동안 DB 커넥션을 붙잡고 있을 이유가 없다.
     public Member login(String email, String rawPassword) {
-        Member member = memberRepository.findByEmail(email.toLowerCase(Locale.ROOT)).orElse(null);
+        String normalized = email.toLowerCase(Locale.ROOT);
+        // MySQL 의 기본 정렬 규칙은 악센트를 무시해 'usér@' 로 조회해도 'user@' 회원이 나온다.
+        // 그대로 두면 철자를 바꿔 가며 시도 횟수 제한을 피할 수 있으므로 정확히 같은 이메일만 인정한다.
+        Member member = memberRepository.findByEmail(normalized)
+                .filter(found -> found.getEmail().equals(normalized))
+                .orElse(null);
 
         // 이메일이 없어도 BCrypt 비교를 똑같이 한 번 수행한다.
         // 건너뛰면 "없는 이메일 = 즉시 응답, 있는 이메일 = 0.1초 뒤 응답"이라
