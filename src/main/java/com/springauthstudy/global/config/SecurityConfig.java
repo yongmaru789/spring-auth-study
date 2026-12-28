@@ -2,6 +2,7 @@ package com.springauthstudy.global.config;
 
 import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.global.response.ErrorResponse;
+import com.springauthstudy.auth.LoginLimitProperties;
 import com.springauthstudy.auth.RefreshTokenProperties;
 import com.springauthstudy.auth.kakao.KakaoProperties;
 import com.springauthstudy.global.security.JwtAuthenticationFilter;
@@ -22,7 +23,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, RefreshTokenProperties.class, KakaoProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, RefreshTokenProperties.class, KakaoProperties.class,
+        LoginLimitProperties.class})
 public class SecurityConfig {
 
     @Bean

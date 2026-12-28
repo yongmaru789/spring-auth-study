@@ -1,17 +1,23 @@
 package com.springauthstudy.auth;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
+import com.springauthstudy.global.exception.TooManyLoginAttemptsException;
 import com.springauthstudy.member.Member;
 import com.springauthstudy.member.Role;
+import java.time.Duration;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -33,6 +39,16 @@ class AuthControllerTest {
 
     @MockitoBean
     TokenService tokenService;
+
+    @MockitoBean
+    LoginAttemptLimiter loginAttemptLimiter;
+
+    // 제한기는 넘겨받은 로그인을 그대로 실행하는 것으로 둔다. 제한 규칙은 LoginAttemptLimiterTest 에서 본다.
+    @BeforeEach
+    void passThroughLimiter() {
+        when(loginAttemptLimiter.guard(any(), any(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<Member>>getArgument(2).get());
+    }
 
     private String body(String email, String password) {
         return "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password);
@@ -69,6 +85,19 @@ class AuthControllerTest {
                         .content(body("user@example.com", "wrong")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void 시도_횟수를_넘으면_429와_Retry_After() throws Exception {
+        doThrow(new TooManyLoginAttemptsException(Duration.ofMillis(90_500)))
+                .when(loginAttemptLimiter).guard(any(), any(), any());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("user@example.com", "password123!")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "91"))
+                .andExpect(jsonPath("$.code").value("TOO_MANY_LOGIN_ATTEMPTS"));
     }
 
     @Test

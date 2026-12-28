@@ -1,6 +1,7 @@
 package com.springauthstudy.auth;
 
 import com.springauthstudy.member.Member;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,14 +17,20 @@ public class AuthController {
     private final AuthService authService;
     private final TokenService tokenService;
 
-    public AuthController(AuthService authService, TokenService tokenService) {
+    private final LoginAttemptLimiter loginAttemptLimiter;
+
+    public AuthController(AuthService authService, TokenService tokenService,
+                          LoginAttemptLimiter loginAttemptLimiter) {
+        this.loginAttemptLimiter = loginAttemptLimiter;
         this.authService = authService;
         this.tokenService = tokenService;
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        Member member = authService.login(request.email(), request.password());
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        // X-Forwarded-For 헤더는 클라이언트가 마음대로 쓸 수 있어 읽지 않는다.
+        Member member = loginAttemptLimiter.guard(request.email(), httpRequest.getRemoteAddr(),
+                () -> authService.login(request.email(), request.password()));
         return LoginResponse.of(member, tokenService.issue(member.getId(), member.getRole()));
     }
 

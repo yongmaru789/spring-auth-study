@@ -27,6 +27,12 @@ jwt:
 kakao:
   redirect-uri: http://localhost:8080/api/auth/kakao/callback
 
+# 비밀번호 로그인 시도 제한. window 안에 실패가 이 횟수를 넘으면 429.
+login-limit:
+  max-failures: 5
+  max-failures-per-ip: 20
+  window: 15m
+
 # Refresh Token(무작위 문자열)은 Redis 에 저장한다. 접속 주소는 기본값(localhost:6379)을 쓴다.
 refresh-token:
   expiration: 14d
