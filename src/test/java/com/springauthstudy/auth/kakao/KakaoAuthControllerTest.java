@@ -48,13 +48,15 @@ class KakaoAuthControllerTest {
 
     @Test
     void 로그인_시작은_state_쿠키를_심고_카카오로_보낸다() throws Exception {
-        when(kakaoClient.authorizeUrl(anyString())).thenReturn("https://kauth.kakao.com/oauth/authorize");
+        when(kakaoClient.authorizeUrl(anyString(), anyString())).thenReturn("https://kauth.kakao.com/oauth/authorize");
 
         mockMvc.perform(get("/api/auth/kakao/login"))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "https://kauth.kakao.com/oauth/authorize"))
                 .andExpect(cookie().httpOnly(KakaoAuthController.STATE_COOKIE, true))
-                .andExpect(cookie().maxAge(KakaoAuthController.STATE_COOKIE, 300));
+                .andExpect(cookie().maxAge(KakaoAuthController.STATE_COOKIE, 300))
+                .andExpect(cookie().httpOnly(KakaoAuthController.NONCE_COOKIE, true))
+                .andExpect(cookie().maxAge(KakaoAuthController.NONCE_COOKIE, 300));
     }
 
     @Test
@@ -63,16 +65,17 @@ class KakaoAuthControllerTest {
         when(member.getId()).thenReturn(3L);
         when(member.getNickname()).thenReturn("라이언");
         when(member.getRole()).thenReturn(Role.USER);
-        when(kakaoLoginService.login("auth-code")).thenReturn(member);
+        when(kakaoLoginService.login("auth-code", "nonce-1")).thenReturn(member);
         when(tokenService.issue(3L, Role.USER)).thenReturn(new TokenPair("access", "refresh", 1800L));
 
-        mockMvc.perform(get("/api/auth/kakao/callback?code=auth-code&state=abc").cookie(stateCookie("abc")))
+        mockMvc.perform(get("/api/auth/kakao/callback?code=auth-code&state=abc").cookie(stateCookie("abc"), new Cookie(KakaoAuthController.NONCE_COOKIE, "nonce-1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access"))
                 .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(cookie().value("refresh_token", "refresh"))
                 .andExpect(cookie().httpOnly("refresh_token", true))
-                .andExpect(cookie().maxAge(KakaoAuthController.STATE_COOKIE, 0));
+                .andExpect(cookie().maxAge(KakaoAuthController.STATE_COOKIE, 0))
+                .andExpect(cookie().maxAge(KakaoAuthController.NONCE_COOKIE, 0));
     }
 
     @Test

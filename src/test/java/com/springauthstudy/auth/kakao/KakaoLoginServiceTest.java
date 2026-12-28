@@ -22,11 +22,11 @@ class KakaoLoginServiceTest {
 
     @Test
     void 처음_온_사용자는_이메일과_비밀번호_없이_가입한다() {
-        when(client.fetchUser("code")).thenReturn(new KakaoUser(123L, "가".repeat(30)));
+        when(client.fetchUser("code", "nonce")).thenReturn(new KakaoUser(123L, "가".repeat(30)));
         when(repository.findByProviderAndProviderId(AuthProvider.KAKAO, "123")).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Member member = service.login("code");
+        Member member = service.login("code", "nonce");
 
         assertThat(member.getProvider()).isEqualTo(AuthProvider.KAKAO);
         assertThat(member.getProviderId()).isEqualTo("123");
@@ -39,10 +39,10 @@ class KakaoLoginServiceTest {
     @Test
     void 이미_가입한_사용자는_다시_만들지_않는다() {
         Member existing = Member.createKakao("123", "라이언");
-        when(client.fetchUser("code")).thenReturn(new KakaoUser(123L, "바뀐이름"));
+        when(client.fetchUser("code", "nonce")).thenReturn(new KakaoUser(123L, "바뀐이름"));
         when(repository.findByProviderAndProviderId(AuthProvider.KAKAO, "123")).thenReturn(Optional.of(existing));
 
-        assertThat(service.login("code")).isSameAs(existing);
+        assertThat(service.login("code", "nonce")).isSameAs(existing);
         verify(repository, never()).saveAndFlush(any());
     }
 }

@@ -23,8 +23,8 @@ public class KakaoLoginService {
 
     // 트랜잭션을 걸지 않는다. 카카오 응답을 기다리는 동안 DB 커넥션을 붙잡지 않기 위해서다.
     /** 처음 온 카카오 사용자는 가입시키고, 이미 있으면 그 회원을 돌려준다. */
-    public Member login(String code) {
-        KakaoUser user = kakaoClient.fetchUser(code);
+    public Member login(String code, String nonce) {
+        KakaoUser user = kakaoClient.fetchUser(code, nonce);
         String providerId = String.valueOf(user.id());
         return memberRepository.findByProviderAndProviderId(AuthProvider.KAKAO, providerId)
                 .orElseGet(() -> register(providerId, user.nickname()));

@@ -8,7 +8,6 @@ import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -28,10 +27,10 @@ public class KakaoClient {
 
     private static final String AUTHORIZE_URL = "https://kauth.kakao.com/oauth/authorize";
     private static final String TOKEN_URL = "https://kauth.kakao.com/oauth/token";
-    private static final String USER_URL = "https://kapi.kakao.com/v2/user/me";
 
     private final KakaoProperties properties;
     private final RestClient restClient;
+    private final KakaoIdTokenVerifier idTokenVerifier;
 
     @Autowired
     public KakaoClient(KakaoProperties properties) {
@@ -45,6 +44,7 @@ public class KakaoClient {
         }
         this.properties = properties;
         this.restClient = builder.build();
+        this.idTokenVerifier = new KakaoIdTokenVerifier(properties.clientId(), restClient);
     }
 
     /** 카카오가 느리거나 멈춰도 요청 스레드가 무한정 붙잡히지 않게 한다. */
@@ -56,21 +56,22 @@ public class KakaoClient {
     }
 
     /** 브라우저를 보낼 카카오 로그인 화면 주소. */
-    public String authorizeUrl(String state) {
+    public String authorizeUrl(String state, String nonce) {
         return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
                 .queryParam("response_type", "code")
                 .queryParam("client_id", "{clientId}")
                 .queryParam("redirect_uri", "{redirectUri}")
                 .queryParam("state", "{state}")
+                .queryParam("nonce", "{nonce}")
                 .encode()
-                .buildAndExpand(properties.clientId(), properties.redirectUri(), state)
+                .buildAndExpand(properties.clientId(), properties.redirectUri(), state, nonce)
                 .toUriString();
     }
 
-    /** 인가 코드로 카카오 토큰을 받고, 그 토큰으로 사용자를 확인한다. 카카오 토큰은 저장하지 않는다. */
-    public KakaoUser fetchUser(String code) {
+    /** 인가 코드로 ID Token 을 받아 검증하고, 그 안의 사용자를 돌려준다. 카카오 토큰은 저장하지 않는다. */
+    public KakaoUser fetchUser(String code, String nonce) {
         try {
-            return requestUser(requestAccessToken(code));
+            return idTokenVerifier.verify(requestIdToken(code), nonce);
         } catch (RestClientResponseException e) {
             // 카카오의 에러 본문(KOE 코드)은 원인 파악에 필요하다. 요청에 실은 비밀값은 남기지 않는다.
             log.warn("카카오 응답 오류: status={}, body={}",
@@ -83,7 +84,7 @@ public class KakaoClient {
         }
     }
 
-    private String requestAccessToken(String code) {
+    private String requestIdToken(String code) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
         form.add("client_id", properties.clientId());
@@ -99,40 +100,18 @@ public class KakaoClient {
                 .body(form)
                 .retrieve()
                 .body(TokenResponse.class);
-        if (response == null || response.accessToken() == null) {
+        if (response == null || response.idToken() == null) {
+            log.warn("카카오 응답에 id_token 이 없습니다. 콘솔에서 OpenID Connect 가 켜져 있는지 확인하세요.");
             throw new BusinessException(ErrorCode.KAKAO_SERVER_ERROR);
         }
-        return response.accessToken();
+        return response.idToken();
     }
 
-    private KakaoUser requestUser(String accessToken) {
-        UserResponse response = restClient.get()
-                .uri(USER_URL)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
-                .retrieve()
-                .body(UserResponse.class);
-        if (response == null || response.id() == null) {
-            throw new BusinessException(ErrorCode.KAKAO_SERVER_ERROR);
+    record TokenResponse(@JsonProperty("id_token") String idToken) {
+
+        @Override
+        public String toString() {
+            return "TokenResponse[idToken=****]";
         }
-        Account account = response.account();
-        String nickname = (account == null || account.profile() == null) ? null : account.profile().nickname();
-        return new KakaoUser(response.id(), nickname);
-    }
-
-    record TokenResponse(@JsonProperty("access_token") String accessToken) {
-
-    @Override
-    public String toString() {
-        return "TokenResponse[accessToken=****]";
-    }
-    }
-
-    record UserResponse(Long id, @JsonProperty("kakao_account") Account account) {
-    }
-
-    record Account(Profile profile) {
-    }
-
-    record Profile(String nickname) {
     }
 }

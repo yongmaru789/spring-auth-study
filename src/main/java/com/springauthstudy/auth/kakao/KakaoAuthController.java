@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class KakaoAuthController {
 
     static final String STATE_COOKIE = "kakao_oauth_state";
+    static final String NONCE_COOKIE = "kakao_oidc_nonce";
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -46,16 +47,16 @@ public class KakaoAuthController {
         this.tokenService = tokenService;
     }
 
-    /** state 를 만들어 이 브라우저의 쿠키에 심고, 카카오 로그인 화면으로 보낸다. */
+    /** state 와 nonce 를 만들어 이 브라우저의 쿠키에 심고, 카카오 로그인 화면으로 보낸다. */
     @GetMapping("/login")
     public ResponseEntity<Void> login(HttpServletRequest request) {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String state = randomValue();
+        String nonce = randomValue();
 
         return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.SET_COOKIE, stateCookie(state, Duration.ofMinutes(5), request))
-                .location(URI.create(kakaoClient.authorizeUrl(state)))
+                .header(HttpHeaders.SET_COOKIE, oauthCookie(STATE_COOKIE, state, Duration.ofMinutes(5), request))
+                .header(HttpHeaders.SET_COOKIE, oauthCookie(NONCE_COOKIE, nonce, Duration.ofMinutes(5), request))
+                .location(URI.create(kakaoClient.authorizeUrl(state, nonce)))
                 .build();
     }
 
@@ -63,9 +64,11 @@ public class KakaoAuthController {
     public LoginResponse callback(@RequestParam(required = false) String code,
                                   @RequestParam(required = false) String state,
                                   @CookieValue(name = STATE_COOKIE, required = false) String savedState,
+                                  @CookieValue(name = NONCE_COOKIE, required = false) String nonce,
                                   HttpServletRequest request, HttpServletResponse response) {
-        // 성공하든 실패하든 state 는 한 번만 쓴다.
-        response.addHeader(HttpHeaders.SET_COOKIE, stateCookie("", Duration.ZERO, request));
+        // 성공하든 실패하든 state 와 nonce 는 한 번만 쓴다.
+        response.addHeader(HttpHeaders.SET_COOKIE, oauthCookie(STATE_COOKIE, "", Duration.ZERO, request));
+        response.addHeader(HttpHeaders.SET_COOKIE, oauthCookie(NONCE_COOKIE, "", Duration.ZERO, request));
 
         // 다른 무엇보다 먼저 확인한다. 쿠키와 다르면 이 브라우저가 시작한 로그인이 아니다.
         if (!matches(savedState, state)) {
@@ -76,10 +79,16 @@ public class KakaoAuthController {
             throw new BusinessException(ErrorCode.KAKAO_LOGIN_FAILED);
         }
 
-        Member member = kakaoLoginService.login(code);
+        Member member = kakaoLoginService.login(code, nonce);
         TokenPair tokens = tokenService.issue(member.getId(), member.getRole());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.issue(tokens.refreshToken(), request));
         return LoginResponse.of(member, tokens);
+    }
+
+    private String randomValue() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private boolean matches(String expected, String actual) {
@@ -88,8 +97,8 @@ public class KakaoAuthController {
                         actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    private String stateCookie(String value, Duration maxAge, HttpServletRequest request) {
-        return ResponseCookie.from(STATE_COOKIE, value)
+    private String oauthCookie(String name, String value, Duration maxAge, HttpServletRequest request) {
+        return ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(request.isSecure())
                 // Lax: 카카오에서 돌아오는 최상위 GET 이동에는 쿠키가 실린다. Strict 면 실리지 않는다.
