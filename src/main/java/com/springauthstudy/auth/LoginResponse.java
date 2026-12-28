@@ -16,4 +16,9 @@ public record LoginResponse(Long id, String email, String nickname,
         return new LoginResponse(member.getId(), member.getEmail(), member.getNickname(),
                 tokens.accessToken(), tokens.refreshToken(), tokens.expiresIn());
     }
+
+    @Override
+    public String toString() {
+        return "LoginResponse[id=" + id + ", accessToken=****, refreshToken=****]";
+    }
 }

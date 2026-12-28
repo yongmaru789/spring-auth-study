@@ -9,4 +9,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "jwt")
 public record JwtProperties(String secret, Duration accessTokenExpiration) {
+
+    @Override
+    public String toString() {
+        return "JwtProperties[secret=****, accessTokenExpiration=" + accessTokenExpiration + "]";
+    }
 }

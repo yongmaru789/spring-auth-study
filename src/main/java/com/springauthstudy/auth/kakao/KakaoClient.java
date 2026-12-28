@@ -120,6 +120,11 @@ public class KakaoClient {
     }
 
     record TokenResponse(@JsonProperty("access_token") String accessToken) {
+
+    @Override
+    public String toString() {
+        return "TokenResponse[accessToken=****]";
+    }
     }
 
     record UserResponse(Long id, @JsonProperty("kakao_account") Account account) {
