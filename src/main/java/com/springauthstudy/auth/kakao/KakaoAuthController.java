@@ -1,6 +1,8 @@
 package com.springauthstudy.auth.kakao;
 
 import com.springauthstudy.auth.LoginResponse;
+import com.springauthstudy.auth.RefreshTokenCookie;
+import com.springauthstudy.auth.TokenPair;
 import com.springauthstudy.auth.TokenService;
 import com.springauthstudy.global.exception.BusinessException;
 import com.springauthstudy.global.exception.ErrorCode;
@@ -34,9 +36,11 @@ public class KakaoAuthController {
     private final KakaoClient kakaoClient;
     private final KakaoLoginService kakaoLoginService;
     private final TokenService tokenService;
+    private final RefreshTokenCookie refreshTokenCookie;
 
     public KakaoAuthController(KakaoClient kakaoClient, KakaoLoginService kakaoLoginService,
-                               TokenService tokenService) {
+                               TokenService tokenService, RefreshTokenCookie refreshTokenCookie) {
+        this.refreshTokenCookie = refreshTokenCookie;
         this.kakaoClient = kakaoClient;
         this.kakaoLoginService = kakaoLoginService;
         this.tokenService = tokenService;
@@ -73,7 +77,9 @@ public class KakaoAuthController {
         }
 
         Member member = kakaoLoginService.login(code);
-        return LoginResponse.of(member, tokenService.issue(member.getId(), member.getRole()));
+        TokenPair tokens = tokenService.issue(member.getId(), member.getRole());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.issue(tokens.refreshToken(), request));
+        return LoginResponse.of(member, tokens);
     }
 
     private boolean matches(String expected, String actual) {

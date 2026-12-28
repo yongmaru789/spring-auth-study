@@ -4,8 +4,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,6 +17,7 @@ import com.springauthstudy.global.exception.ErrorCode;
 import com.springauthstudy.global.exception.TooManyLoginAttemptsException;
 import com.springauthstudy.member.Member;
 import com.springauthstudy.member.Role;
+import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,6 +35,14 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(AuthController.class)
 @AutoConfigureMockMvc(addFilters = false)
 class AuthControllerTest {
+
+    @TestConfiguration
+    static class CookieConfig {
+        @Bean
+        RefreshTokenCookie refreshTokenCookie() {
+            return new RefreshTokenCookie(new RefreshTokenProperties(Duration.ofDays(14)));
+        }
+    }
 
     @Autowired
     MockMvc mockMvc;
@@ -70,7 +83,12 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("user@example.com"))
                 .andExpect(jsonPath("$.accessToken").value("access-value"))
-                .andExpect(jsonPath("$.refreshToken").value("refresh-value"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().value("refresh_token", "refresh-value"))
+                .andExpect(cookie().httpOnly("refresh_token", true))
+                .andExpect(cookie().sameSite("refresh_token", "Strict"))
+                .andExpect(cookie().path("refresh_token", "/api/auth"))
+                .andExpect(cookie().maxAge("refresh_token", 14 * 24 * 60 * 60))
                 .andExpect(jsonPath("$.expiresIn").value(1800))
                 .andExpect(jsonPath("$.password").doesNotExist());
     }
@@ -110,42 +128,45 @@ class AuthControllerTest {
     }
 
     @Test
-    void 리프레시_토큰으로_새_토큰을_받는다() throws Exception {
+    void 쿠키의_리프레시_토큰으로_새_토큰을_받는다() throws Exception {
         when(tokenService.refresh("old")).thenReturn(new TokenPair("new-access", "new-refresh", 1800L));
 
-        mockMvc.perform(post("/api/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"old\"}"))
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", "old")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("new-access"))
-                .andExpect(jsonPath("$.refreshToken").value("new-refresh"));
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().value("refresh_token", "new-refresh"));
     }
 
     @Test
     void 리프레시_토큰이_유효하지_않으면_401() throws Exception {
         when(tokenService.refresh(any())).thenThrow(new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
 
-        mockMvc.perform(post("/api/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"bad\"}"))
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", "bad")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
     }
 
     @Test
-    void 리프레시_토큰이_비어_있으면_400() throws Exception {
-        mockMvc.perform(post("/api/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"\"}"))
-                .andExpect(status().isBadRequest());
+    void 리프레시_쿠키가_없으면_401() throws Exception {
+        mockMvc.perform(post("/api/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+        verifyNoInteractions(tokenService);
     }
 
     @Test
-    void 로그아웃하면_204() throws Exception {
-        mockMvc.perform(post("/api/auth/logout")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"any\"}"))
-                .andExpect(status().isNoContent());
+    void 로그아웃하면_204이고_쿠키를_지운다() throws Exception {
+        mockMvc.perform(post("/api/auth/logout").cookie(new Cookie("refresh_token", "any")))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("refresh_token", 0));
         verify(tokenService).logout("any");
+    }
+
+    @Test
+    void 쿠키_없이_로그아웃해도_204() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isNoContent());
+        verifyNoInteractions(tokenService);
     }
 }

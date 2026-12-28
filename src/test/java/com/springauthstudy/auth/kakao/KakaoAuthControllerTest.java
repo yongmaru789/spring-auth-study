@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.springauthstudy.auth.RefreshTokenCookie;
 import com.springauthstudy.auth.TokenPair;
 import com.springauthstudy.auth.TokenService;
 import com.springauthstudy.global.config.SecurityConfig;
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** 실제 SecurityConfig 를 올려, 토큰 없이 들어올 수 있는지와 state 검사를 함께 본다. */
 @WebMvcTest(KakaoAuthController.class)
-@Import({SecurityConfig.class, JwtProvider.class})
+@Import({SecurityConfig.class, JwtProvider.class, RefreshTokenCookie.class})
 class KakaoAuthControllerTest {
 
     @Autowired
@@ -68,6 +69,9 @@ class KakaoAuthControllerTest {
         mockMvc.perform(get("/api/auth/kakao/callback?code=auth-code&state=abc").cookie(stateCookie("abc")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().value("refresh_token", "refresh"))
+                .andExpect(cookie().httpOnly("refresh_token", true))
                 .andExpect(cookie().maxAge(KakaoAuthController.STATE_COOKIE, 0));
     }
 
