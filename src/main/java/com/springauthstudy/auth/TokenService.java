@@ -12,12 +12,15 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** Access Token + Refresh Token 한 쌍의 발급, 갱신, 폐기. */
 @Service
 public class TokenService {
 
+    private static final Logger log = LoggerFactory.getLogger(TokenService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final JwtProvider jwtProvider;
@@ -45,7 +48,11 @@ public class TokenService {
      */
     public TokenPair refresh(String refreshToken) {
         Long memberId = store.consume(hash(refreshToken))
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+                .orElseThrow(() -> {
+                    // 토큰 값은 남기지 않는다. 로그를 본 사람이 그대로 쓸 수 있다.
+                    log.warn("유효하지 않은 리프레시 토큰으로 갱신 시도");
+                    return new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+                });
         // 토큰은 살아 있어도 그사이 회원이 사라졌다면 새 토큰을 내주지 않는다.
         // 권한도 여기서 DB 의 최신 값으로 다시 읽는다. 권한 변경이 갱신 시점에 반영된다.
         Member member = memberRepository.findById(memberId)
