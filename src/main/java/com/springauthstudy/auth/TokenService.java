@@ -36,33 +36,50 @@ public class TokenService {
         this.memberRepository = memberRepository;
     }
 
+    /** 로그인 성공 시. 새 토큰 묶음이 시작된다. */
     public TokenPair issue(Long memberId, Role role) {
         String refreshToken = newRefreshToken();
-        store.save(hash(refreshToken), memberId, properties.expiration());
-        return new TokenPair(jwtProvider.createAccessToken(memberId, role), refreshToken, jwtProvider.getExpiresInSeconds());
+        store.create(hash(refreshToken), memberId, properties.expiration());
+        return pair(memberId, role, refreshToken);
     }
 
     /**
-     * Refresh Token 을 새 한 쌍으로 교체한다(rotation). 쓴 토큰은 consume 에서 이미 지워졌으므로
-     * 같은 토큰으로 다시 갱신할 수 없다.
+     * Refresh Token 을 새 한 쌍으로 교체한다(rotation). 이미 교체된 토큰이 다시 오면
+     * 누군가 복사해 둔 것이다. 누가 진짜인지 서버는 알 수 없으므로 묶음을 통째로 폐기해
+     * 양쪽 모두 다시 로그인하게 한다. 응답은 다른 실패와 같게 둔다.
      */
     public TokenPair refresh(String refreshToken) {
-        Long memberId = store.consume(hash(refreshToken))
-                .orElseThrow(() -> {
-                    // 토큰 값은 남기지 않는다. 로그를 본 사람이 그대로 쓸 수 있다.
-                    log.warn("유효하지 않은 리프레시 토큰으로 갱신 시도");
-                    return new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
-                });
+        String newRefreshToken = newRefreshToken();
+        String newHash = hash(newRefreshToken);
+        RefreshTokenStore.Rotation rotation = store.rotate(hash(refreshToken), newHash, properties.expiration());
+
+        if (rotation.status() == RefreshTokenStore.Status.REUSED) {
+            log.warn("리프레시 토큰 재사용 감지, 해당 로그인의 토큰을 모두 폐기: memberId={}", rotation.memberId());
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
+        if (rotation.status() == RefreshTokenStore.Status.UNKNOWN) {
+            // 토큰 값은 남기지 않는다. 로그를 본 사람이 그대로 쓸 수 있다.
+            log.warn("유효하지 않은 리프레시 토큰으로 갱신 시도");
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
         // 토큰은 살아 있어도 그사이 회원이 사라졌다면 새 토큰을 내주지 않는다.
         // 권한도 여기서 DB 의 최신 값으로 다시 읽는다. 권한 변경이 갱신 시점에 반영된다.
-        Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
-        return issue(member.getId(), member.getRole());
+        Member member = memberRepository.findById(rotation.memberId()).orElse(null);
+        if (member == null) {
+            store.revoke(newHash);
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
+        return pair(member.getId(), member.getRole(), newRefreshToken);
     }
 
     /** 로그아웃. 없거나 이미 만료된 토큰이어도 에러 없이 끝낸다(결과는 어차피 "로그아웃된 상태"). */
     public void logout(String refreshToken) {
-        store.consume(hash(refreshToken));
+        store.revoke(hash(refreshToken));
+    }
+
+    private TokenPair pair(Long memberId, Role role, String refreshToken) {
+        return new TokenPair(jwtProvider.createAccessToken(memberId, role), refreshToken,
+                jwtProvider.getExpiresInSeconds());
     }
 
     /**

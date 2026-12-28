@@ -23,18 +23,41 @@ class TokenServiceTest {
 
     static final String SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LWZvci11bml0LXRlc3Rz";
 
-    /** Redis 대신 쓰는 메모리 저장소. consume 이 "꺼내면서 지움"이라는 계약만 지킨다. */
+    /** Redis 대신 쓰는 메모리 저장소. 만료는 흉내 내지 않는다. */
     static class InMemoryStore implements RefreshTokenStore {
-        final Map<String, Long> data = new HashMap<>();
+        record Entry(Long memberId, String family) {
+        }
+
+        final Map<String, Entry> tokens = new HashMap<>();
+        final Map<String, String> families = new HashMap<>();
 
         @Override
-        public void save(String tokenHash, Long memberId, Duration ttl) {
-            data.put(tokenHash, memberId);
+        public void create(String tokenHash, Long memberId, Duration ttl) {
+            tokens.put(tokenHash, new Entry(memberId, tokenHash));
+            families.put(tokenHash, tokenHash);
         }
 
         @Override
-        public Optional<Long> consume(String tokenHash) {
-            return Optional.ofNullable(data.remove(tokenHash));
+        public Rotation rotate(String oldHash, String newHash, Duration ttl) {
+            Entry entry = tokens.get(oldHash);
+            if (entry == null || !families.containsKey(entry.family())) {
+                return new Rotation(Status.UNKNOWN, null);
+            }
+            if (!families.get(entry.family()).equals(oldHash)) {
+                families.remove(entry.family());
+                return new Rotation(Status.REUSED, entry.memberId());
+            }
+            tokens.put(newHash, entry);
+            families.put(entry.family(), newHash);
+            return new Rotation(Status.ROTATED, entry.memberId());
+        }
+
+        @Override
+        public void revoke(String tokenHash) {
+            Entry entry = tokens.remove(tokenHash);
+            if (entry != null) {
+                families.remove(entry.family());
+            }
         }
     }
 
@@ -62,8 +85,8 @@ class TokenServiceTest {
 
         assertThat(jwtProvider.parse(pair.accessToken()).memberId()).isEqualTo(1L);
         // 저장소에는 원문이 아니라 해시가 들어 있어야 한다.
-        assertThat(store.data).doesNotContainKey(pair.refreshToken());
-        assertThat(store.data).containsEntry(TokenService.hash(pair.refreshToken()), 1L);
+        assertThat(store.tokens).doesNotContainKey(pair.refreshToken());
+        assertThat(store.tokens).containsKey(TokenService.hash(pair.refreshToken()));
     }
 
     @Test
@@ -82,8 +105,42 @@ class TokenServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
-        // 새 토큰은 계속 쓸 수 있다.
-        assertThat(service.refresh(second.refreshToken()).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void 교체된_토큰이_다시_오면_그_뒤에_발급된_토큰까지_폐기한다() {
+        TokenPair first = service.issue(1L, Role.USER);
+        TokenPair second = service.refresh(first.refreshToken());
+        TokenPair third = service.refresh(second.refreshToken());
+
+        assertThatThrownBy(() -> service.refresh(first.refreshToken()))
+                .isInstanceOf(BusinessException.class);
+
+        assertThatThrownBy(() -> service.refresh(third.refreshToken()))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void 재사용을_감지해도_다른_로그인의_토큰은_살아_있다() {
+        TokenPair phone = service.issue(1L, Role.USER);
+        TokenPair laptop = service.issue(1L, Role.USER);
+        service.refresh(phone.refreshToken());
+
+        assertThatThrownBy(() -> service.refresh(phone.refreshToken()))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(service.refresh(laptop.refreshToken()).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void 교체_전_토큰으로_로그아웃해도_최신_토큰까지_폐기된다() {
+        TokenPair first = service.issue(1L, Role.USER);
+        TokenPair second = service.refresh(first.refreshToken());
+
+        service.logout(first.refreshToken());
+
+        assertThatThrownBy(() -> service.refresh(second.refreshToken()))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
